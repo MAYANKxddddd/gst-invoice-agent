@@ -116,5 +116,16 @@ def test_printed_dates_are_read_day_first(text):
     assert invoice(invoice_date=text).invoice_date == date(2026, 12, 9)
 
 
-def test_account_label_is_not_part_of_the_number():
-    assert invoice(bank_account="A/C No. 134235916830").bank_account == "134235916830"
+@pytest.mark.parametrize("text", ["A/C No. 134235916830", "Test Bank, A/c 1342 3591 6830"])
+def test_only_the_number_of_a_bank_account_is_kept(text):
+    assert invoice(bank_account=text).bank_account == "134235916830"
+
+
+@pytest.mark.parametrize("text", ["18% GST", "@ 18 %", "18.00", "18"])
+def test_rate_styles(text):
+    assert invoice(line={"gst_rate": text}).lines[0].gst_rate == 18
+
+
+def test_unclear_rate_is_refused():
+    with pytest.raises(ValueError, match="decimal"):
+        invoice(line={"gst_rate": "9% + 9%"})

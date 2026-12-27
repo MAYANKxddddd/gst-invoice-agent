@@ -46,7 +46,6 @@ def _grounding(invoice: Invoice, source: str) -> Iterator[Finding]:
     texts = {
         "supplier GSTIN": invoice.supplier_gstin, "buyer GSTIN": invoice.buyer_gstin,
         "invoice number": invoice.invoice_number, "PO number": invoice.po_number,
-        "bank account": invoice.bank_account,
     }  # fmt: skip
     for label, value in texts.items():
         if value and re.sub(r"\s+", "", value).upper() not in squeezed:
@@ -54,6 +53,12 @@ def _grounding(invoice: Invoice, source: str) -> Iterator[Finding]:
                 code="not-in-document", severity=BLOCK,
                 message=f"The {label} '{value}' was read by the model but is not in the document",
             )  # fmt: skip
+    account = invoice.bank_account
+    if account and account not in re.sub(r"[ -]", "", source):
+        yield Finding(
+            code="not-in-document", severity=BLOCK,
+            message=f"The bank account '{account}' is not in the document",
+        )  # fmt: skip
     amounts = {
         "total": invoice.total,
         "CGST": invoice.cgst,

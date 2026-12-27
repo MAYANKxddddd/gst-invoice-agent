@@ -26,9 +26,18 @@ def _clean_id(value: Any) -> Any:
     return "".join(value.split()).upper() if isinstance(value, str) else value
 
 
+def _clean_rate(value: Any) -> Any:
+    """Models copy the rate as '18% GST' or '@ 18 %'."""
+    found = re.findall(r"\d+(?:\.\d+)?", value) if isinstance(value, str) else []
+    return found[0] if len(found) == 1 else value
+
+
 def _clean_account(value: Any) -> Any:
-    value = _clean_id(value)
-    return re.sub(r"^A/?C(NO)?[.:]*", "", value) if isinstance(value, str) else value
+    """Keep the number out of 'Test Bank, A/c No. 1234 5678 9012'."""
+    if not isinstance(value, str):
+        return value
+    runs = re.findall(r"\d(?:[ -]?\d)+", value)
+    return re.sub(r"\D", "", max(runs, key=len)) if runs else ""
 
 
 def _read_date(value: Any) -> Any:
@@ -58,7 +67,7 @@ class Line(BaseModel):
     quantity: Number
     unit_price: Number
     taxable_value: Number
-    gst_rate: Number
+    gst_rate: Annotated[Number, BeforeValidator(_clean_rate)]
 
 
 class Invoice(BaseModel):
