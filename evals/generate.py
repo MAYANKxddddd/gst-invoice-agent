@@ -233,7 +233,8 @@ def _letter(c: Canvas, i: Draft) -> None:
         i["supplier_name"], f"{day:%B} {day.day}, {day.year}", "", f"To: {i['buyer_name']}",
         f"Tax invoice {i['invoice_number']} against your purchase order {i['po_number']}",
         f"Our GSTIN: {i['supplier_gstin']}   Your GSTIN: {i['buyer_gstin']}",
-        f"Goods delivered in {STATES[i['place_of_supply']]} (state code {i['place_of_supply']})", "",
+        f"Goods delivered in {STATES[i['place_of_supply']]} (state code {i['place_of_supply']})",
+        "",
     ]  # fmt: skip
     for line in i["lines"]:
         rows.append(
