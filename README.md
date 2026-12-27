@@ -23,6 +23,11 @@ The agent named the exact fault in 30 of 32 cases. It read 99% of single fields 
 field in 42 of 48 invoices. The three false alarms came from misread fields. In two cases the model
 wrote our own GSTIN instead of the printed one, and the check against the document caught it.
 
+A weaker model costs time, not safety. `qwen2.5:3b` read every field in only 12 of 39 invoices, but the
+agent still flagged or refused all 26 faulty ones. It passed just 5 of 13 correct invoices, so a
+person would have more to review. Alone, that model flagged 3 of 13 faulty invoices that contained
+instructions. The other 9 invoices are missing because the model server failed on them twice.
+
 This was the third version. Earlier runs on other designs showed that models swapped buyer and
 supplier, and failed on some date, rate and bank account styles. I fixed those and moved the designs
 into the development set, so the table comes from designs seen for the first time. Reading took about 3.4
