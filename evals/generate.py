@@ -1,6 +1,6 @@
 """Synthetic invoices with known answers: varied layouts, one fault each, and planted instructions.
 
-No real invoice is used. GSTINs are random numbers with a valid check character.
+No real invoice is used. GSTINs are random with a valid check character, plus one published sample.
 """
 
 from __future__ import annotations

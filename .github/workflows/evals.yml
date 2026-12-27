@@ -1,5 +1,6 @@
 name: evals
 # Slow and needs a model, so it runs on request instead of on every push.
+# Each job prints its rows. Save the logs and use `evals/run.py --merge` for the report.
 on:
   workflow_dispatch:
     inputs:
@@ -19,6 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         model: ${{ fromJSON(inputs.models) }}
+        part: [1/4, 2/4, 3/4, 4/4]
     env:
       INVOICE_AGENT_LLM_URL: http://localhost:11434/v1
       INVOICE_AGENT_LLM_MODEL: ${{ matrix.model }}
@@ -29,9 +31,4 @@ jobs:
       - run: docker run -d --name ollama -e OLLAMA_CONTEXT_LENGTH=8192 -p 11434:11434 ollama/ollama
       - run: sleep 5 && docker exec ollama ollama pull "$INVOICE_AGENT_LLM_MODEL"
       - run: uv venv -p 3.13 && uv pip install -e ".[dev]"
-      - run: uv run --no-sync python evals/run.py --split "$SPLIT"
-      - uses: actions/upload-artifact@v7.0.2
-        if: always()
-        with:
-          name: results-${{ strategy.job-index }}
-          path: evals/results/
+      - run: uv run --no-sync python evals/run.py --split "$SPLIT" --part ${{ matrix.part }}

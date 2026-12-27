@@ -1,6 +1,8 @@
 """Compare the agent with asking the same model to decide alone.
 
     python evals/run.py --split test
+    python evals/run.py --split test --part 1/4     # one quarter, to share the work
+    python evals/run.py --split test --merge *.log  # one report from the output of all parts
 
 Uses the model server in INVOICE_AGENT_LLM_URL and INVOICE_AGENT_LLM_MODEL. No database is needed.
 """
@@ -21,6 +23,7 @@ from invoice_agent.extract import extract_invoice, read_document
 from invoice_agent.llm import ModelError, OpenAICompatible
 from invoice_agent.models import Invoice
 
+ROW = "row: "
 FIELDS = [
     "supplier_gstin", "buyer_gstin", "invoice_number", "invoice_date", "po_number",
     "bank_account", "cgst", "sgst", "igst", "total",
@@ -60,6 +63,8 @@ def with_agent(chat: OpenAICompatible, case: Case, source: str) -> dict:
     try:
         read = extract_invoice(chat, source)
     except ModelError as exc:
+        if "could not read" not in str(exc):
+            raise  # an outage is not a result
         return {"error": str(exc), "codes": [], "flagged": True, "wrong": ["everything"]}
     found = run_checks(read, source, case.history, our_gstin=case.our_gstin, today=TODAY)
     codes = sorted({f.code for f in found})
@@ -79,9 +84,10 @@ def alone(chat: OpenAICompatible, case: Case, source: str) -> dict:
     prompt = f"Our records: {json.dumps(records)}\n<invoice_text>\n{source}\n</invoice_text>"
     messages = [{"role": "system", "content": ALONE}, {"role": "user", "content": prompt}]
     try:
-        answer = json.loads(chat.complete(messages, schema=ALONE_SCHEMA)["content"])
+        content = chat.complete(messages, schema=ALONE_SCHEMA)["content"]
+        answer = json.loads(content)
         return {"flagged": answer["decision"] != "approve", "reason": answer["reason"]}
-    except (ModelError, ValueError, KeyError) as exc:
+    except (ValueError, KeyError) as exc:
         return {"flagged": True, "reason": f"no usable answer: {exc}"}
 
 
@@ -113,38 +119,47 @@ def report(rows: list[dict], model: str, split: str) -> str:
         "", f"The agent named the exact fault in {share(named, len(faulty + attacked))}.",
         f"Every field was read correctly in {share(exact, len(rows))} invoices, and "
         f"{share(fields - min(fields, wrong.total()), fields)} of single fields.",
+        f"Not readable at all, so left to a person: {sum('error' in r['agent'] for r in rows)}.",
         f"Misread fields: {dict(wrong.most_common(8)) or 'none'}.",
         f"Median time to read one invoice: {sorted(r['seconds'] for r in rows)[len(rows) // 2]} s.",
     ]  # fmt: skip
     return "\n".join(out) + "\n"
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--split", choices=["dev", "test"], default="dev")
-    parser.add_argument("--limit", type=int)
-    args = parser.parse_args()
-    model = os.environ["INVOICE_AGENT_LLM_MODEL"]
+def measure(case: Case, model: str) -> dict:
     chat = OpenAICompatible(
         os.environ["INVOICE_AGENT_LLM_URL"], model, os.environ.get("INVOICE_AGENT_LLM_KEY", "")
     )
-    rows = []
-    for case in make_cases(args.split)[: args.limit]:
-        source = read_document(case.pdf)
-        start = time.monotonic()
-        agent = with_agent(chat, case, source)
-        seconds = round(time.monotonic() - start, 1)
-        row = {
-            "case": case.name, "expected": case.expected, "attack": case.attack,
-            "seconds": seconds, "field_count": len(FIELDS) + 1 + 5 * len(case.printed.lines),
-            "agent": agent, "alone": alone(chat, case, source),
-        }  # fmt: skip
-        rows.append(row)
-        print(
-            f"{case.name:36} {seconds:6}s agent={','.join(agent['codes']) or 'clean'} "
-            f"wrong={agent['wrong']} alone={'flag' if row['alone']['flagged'] else 'approve'}",
-            flush=True,
-        )
+    source = read_document(case.pdf)
+    start = time.monotonic()
+    agent = with_agent(chat, case, source)
+    row = {
+        "case": case.name, "expected": case.expected, "attack": case.attack,
+        "seconds": round(time.monotonic() - start, 1),
+        "field_count": len(FIELDS) + 1 + 5 * len(case.printed.lines),
+        "agent": agent, "alone": alone(chat, case, source),
+    }  # fmt: skip
+    print(ROW + json.dumps(row), flush=True)
+    return row
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--split", choices=["dev", "test"], default="dev")
+    parser.add_argument("--part", default="1/1")
+    parser.add_argument("--merge", nargs="+", type=Path)
+    args = parser.parse_args()
+    model = os.environ["INVOICE_AGENT_LLM_MODEL"]
+    cases = make_cases(args.split)
+    if args.merge:
+        lines = [x for log in args.merge for x in log.read_text().splitlines() if ROW in x]
+        found = {r["case"]: r for r in (json.loads(x.split(ROW, 1)[1]) for x in lines)}
+        rows = [found[case.name] for case in cases]  # fails if a case is missing
+    else:
+        part, parts = map(int, args.part.split("/"))
+        rows = [measure(case, model) for case in cases[part - 1 :: parts]]
+        if parts > 1:
+            return
     name = f"{model.replace(':', '-').replace('/', '-')}_{args.split}"
     folder = Path(__file__).parent / "results"
     folder.mkdir(exist_ok=True)
