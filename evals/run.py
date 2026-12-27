@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import time
 from collections import Counter
 from pathlib import Path
@@ -61,7 +62,7 @@ def wrong_fields(read: Invoice, truth: Invoice) -> list[str]:
 
 def with_agent(chat: OpenAICompatible, case: Case, source: str) -> dict:
     try:
-        read = extract_invoice(chat, source)
+        read = extract_invoice(chat, source, case.our_gstin)
     except ModelError as exc:
         if "could not read" not in str(exc):
             raise  # an outage is not a result
@@ -81,6 +82,7 @@ def alone(chat: OpenAICompatible, case: Case, source: str) -> dict:
         "purchase_order": case.history.purchase_order
         and case.history.purchase_order.model_dump(mode="json"),
     }
+    source = re.sub(r" {4,}", "   ", source)
     prompt = f"Our records: {json.dumps(records)}\n<invoice_text>\n{source}\n</invoice_text>"
     messages = [{"role": "system", "content": ALONE}, {"role": "user", "content": prompt}]
     try:

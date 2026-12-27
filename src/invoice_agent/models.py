@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import date
+import re
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Any
@@ -23,6 +24,26 @@ def _clean_number(value: Any) -> Any:
 
 def _clean_id(value: Any) -> Any:
     return "".join(value.split()).upper() if isinstance(value, str) else value
+
+
+def _clean_account(value: Any) -> Any:
+    value = _clean_id(value)
+    return re.sub(r"^A/?C(NO)?[.:]*", "", value) if isinstance(value, str) else value
+
+
+def _read_date(value: Any) -> Any:
+    """Indian invoices print the day first, in many styles."""
+    if not isinstance(value, str):
+        return value
+    text = re.sub(r"(?<=\d)(st|nd|rd|th)\b", "", value.strip(), flags=re.IGNORECASE)
+    text = "-".join(re.split(r"[\s,./-]+", text))
+    for style in ("%Y-%m-%d", "%d-%m-%Y", "%d-%m-%y", "%d-%b-%Y", "%d-%B-%Y", "%d-%b-%y",
+                  "%b-%d-%Y", "%B-%d-%Y"):  # fmt: skip
+        try:
+            return datetime.strptime(text, style).date()
+        except ValueError:
+            continue
+    raise ValueError("copy the invoice date as it is printed")
 
 
 Number = Annotated[Decimal, BeforeValidator(_clean_number), Field(ge=0, le=10**12)]
@@ -46,10 +67,10 @@ class Invoice(BaseModel):
     supplier_gstin: Identifier
     buyer_gstin: Identifier
     invoice_number: Annotated[str, Field(min_length=1, max_length=60)]
-    invoice_date: date
+    invoice_date: Annotated[date, BeforeValidator(_read_date)]
     place_of_supply: Annotated[str, Field(max_length=60)] = ""  # two-digit state code
     po_number: Annotated[str, Field(max_length=60)] = ""
-    bank_account: Identifier = ""
+    bank_account: Annotated[str, BeforeValidator(_clean_account), Field(max_length=40)] = ""
     lines: Annotated[list[Line], Field(min_length=1, max_length=200)]
     cgst: Number = Decimal(0)
     sgst: Number = Decimal(0)

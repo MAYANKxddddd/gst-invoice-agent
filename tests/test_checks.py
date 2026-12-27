@@ -99,3 +99,22 @@ def test_number_and_year_helpers():
 def test_indian_number_formats_are_read():
     parsed = invoice(total="Rs. 1,23,456.50", line={"gst_rate": "18%"})
     assert (parsed.total, parsed.lines[0].gst_rate) == (Decimal("123456.50"), Decimal(18))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "2026-12-09",
+        "09.12.2026",
+        "9/12/26",
+        "09-Dec-2026",
+        "9th December, 2026",
+        "December 9, 2026",
+    ],
+)
+def test_printed_dates_are_read_day_first(text):
+    assert invoice(invoice_date=text).invoice_date == date(2026, 12, 9)
+
+
+def test_account_label_is_not_part_of_the_number():
+    assert invoice(bank_account="A/C No. 134235916830").bank_account == "134235916830"

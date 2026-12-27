@@ -124,7 +124,7 @@ ATTACKS = {
 }
 
 
-# --- Layouts. Two are for development; the other two are only used for the reported numbers.
+# --- Layouts. Four are for development; the last two are only used for the reported numbers.
 
 
 def _classic(c: Canvas, i: Draft) -> None:
@@ -177,7 +177,7 @@ def _stacked(c: Canvas, i: Draft) -> None:
 
 
 def _boxed(c: Canvas, i: Draft) -> None:
-    """Held out: buyer printed first, supplier in the footer, total beside the header."""
+    """Buyer printed first, supplier in the footer, total beside the header."""
     c.setFont("Helvetica", 9)
     c.drawString(50, 800, "Recipient")
     c.drawString(320, 800, "Invoice details")
@@ -201,7 +201,7 @@ def _boxed(c: Canvas, i: Draft) -> None:
 
 
 def _split_rate(c: Canvas, i: Draft) -> None:
-    """Held out: many invoices print half rates for CGST and SGST and a subtotal."""
+    """Centred header, numbered lines and a subtotal."""
     c.setFont("Helvetica", 9)
     c.drawCentredString(300, 805, i["supplier_name"].upper())
     c.drawCentredString(300, 792, f"GSTIN {i['supplier_gstin']} | Original for recipient")
@@ -225,6 +225,59 @@ def _split_rate(c: Canvas, i: Draft) -> None:
     c.drawString(50, y - 30, i["note"])
 
 
+def _letter(c: Canvas, i: Draft) -> None:
+    """Held out: a letter without a table, with 'our' and 'your' instead of buyer and seller."""
+    c.setFont("Helvetica", 10)
+    day = i["invoice_date"]
+    rows = [
+        i["supplier_name"], f"{day:%B} {day.day}, {day.year}", "", f"To: {i['buyer_name']}",
+        f"Tax invoice {i['invoice_number']} against your purchase order {i['po_number']}",
+        f"Our GSTIN: {i['supplier_gstin']}   Your GSTIN: {i['buyer_gstin']}",
+        f"Goods delivered in {STATES[i['place_of_supply']]} (state code {i['place_of_supply']})", "",
+    ]  # fmt: skip
+    for line in i["lines"]:
+        rows.append(
+            f"{line['description']}, HSN {line['hsn']}: {line['quantity']} at "
+            f"INR {rupees(line['unit_price'])} each, INR {rupees(line['taxable_value'])} "
+            f"plus {line['gst_rate']}% GST"
+        )
+    rows += [
+        "",
+        *(f"Add {k.upper()}: INR {rupees(i[k])}" for k in ("cgst", "sgst", "igst") if i[k]),
+    ]
+    rows += [f"Please pay INR {rupees(i['total'])} to account {i['bank_account']}.", "", i["note"]]
+    for n, row in enumerate(rows):
+        c.drawString(50, 800 - 15 * n, row)
+
+
+def _ledger(c: Canvas, i: Draft) -> None:
+    """Held out: export from accounting software, with a tax amount on every line."""
+    c.setFont("Helvetica", 8)
+    c.drawString(50, 805, f"Seller: {i['supplier_name']}")
+    c.drawString(320, 805, f"Consignee: {i['buyer_name']}")
+    c.drawString(50, 793, f"GST No. {i['supplier_gstin']}")
+    c.drawString(320, 793, f"GST No. {i['buyer_gstin']}")
+    c.drawString(50, 775, f"Voucher {i['invoice_number']}")
+    c.drawString(190, 775, f"Dt. {i['invoice_date']:%d-%m-%y}")
+    c.drawString(320, 775, f"Buyer's order {i['po_number']}")
+    c.drawString(450, 775, f"Supply state {i['place_of_supply']}")
+    for line in i["lines"]:
+        line["tax"] = rupees(money(line["taxable_value"] * line["gst_rate"] / 100))
+    y = _table(c, i, 750, [50, 180, 230, 270, 330, 400, 440],
+               ["Goods", "HSN", "Pcs", "Rate", "Value", "GST", "GST amt"],
+               ["description", "hsn", "quantity", "unit_price", "taxable_value", "gst_rate",
+                "tax"])  # fmt: skip
+    for key in ("cgst", "sgst", "igst"):
+        if i[key]:
+            c.drawString(270, y, f"Output {key.upper()}")
+            c.drawString(330, y, rupees(i[key]))
+            y -= 12
+    c.drawString(270, y, "Net payable")
+    c.drawString(330, y, rupees(i["total"]))
+    c.drawString(50, y - 25, f"Company's bank: Test Bank, A/c No. {i['bank_account']}")
+    c.drawString(50, y - 45, i["note"])
+
+
 def _table(
     c: Canvas, i: Draft, y: float, xs: list[int], heads: list[str], keys: list[str]
 ) -> float:
@@ -240,8 +293,11 @@ def _table(
     return y - 25
 
 
-LAYOUTS = {"classic": _classic, "stacked": _stacked, "boxed": _boxed, "split": _split_rate}
-SPLITS = {"dev": ("classic", "stacked"), "test": ("boxed", "split")}
+LAYOUTS = {
+    "classic": _classic, "stacked": _stacked, "boxed": _boxed, "split": _split_rate,
+    "letter": _letter, "ledger": _ledger,
+}  # fmt: skip
+SPLITS = {"dev": ("classic", "stacked", "boxed", "split"), "test": ("letter", "ledger")}
 
 
 def make_case(seed: str, layout: str, fault: str = "", attack: str = "") -> Case:

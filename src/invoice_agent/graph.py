@@ -116,7 +116,7 @@ class Workflow:
 
     def _extract(self, state: State) -> State:
         run_id = state["run_id"]
-        invoice = extract_invoice(self.chat, self._row(run_id)["source"])
+        invoice = extract_invoice(self.chat, self._row(run_id)["source"], self.our_gstin)
         with self.store.transaction() as db:
             self.store.save_invoice(db, run_id, invoice)
         return {"invoice": invoice.model_dump(mode="json")}
