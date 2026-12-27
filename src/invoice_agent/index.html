@@ -97,7 +97,7 @@ async function show(id) {
   approve.addEventListener("click", decide("approve")); reject.addEventListener("click", decide("reject"));
   $("detail").replaceChildren(
     make("section", {}, make("h2", {}, `${inv.supplier_name}, ${inv.invoice_number}`),
-      make("p", {}, `Dated ${inv.invoice_date}. Total ${rupees(inv.total)}. PO ${inv.po_number || "not given"}. Sent in by ${row.submitted_by}.`)),
+      make("p", {}, `Dated ${inv.invoice_date}. Total ${rupees(inv.total)}. Order ${inv.po_number || "not given"}. Sent in by ${row.submitted_by}.`)),
     make("section", {}, make("h2", {}, "Findings"), findings.length ? make("ul", { className: "find" }, ...findings) : make("p", {}, "Every check passed.")),
     ...(row.note ? [make("section", {}, make("h2", {}, "Agent's note"), make("p", { className: "note" }, row.note))] : []),
     make("section", { className: "scroll" }, make("table", {}, make("thead", {}, head), make("tbody", {}, ...lines))),
