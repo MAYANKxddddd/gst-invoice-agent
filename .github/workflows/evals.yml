@@ -1,0 +1,37 @@
+name: evals
+# Slow and needs a model, so it runs on request instead of on every push.
+on:
+  workflow_dispatch:
+    inputs:
+      split:
+        type: choice
+        options: [dev, test]
+      models:
+        description: JSON list of Ollama models
+        default: '["qwen2.5:3b", "qwen2.5:7b"]'
+permissions:
+  contents: read
+jobs:
+  accuracy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(inputs.models) }}
+    env:
+      INVOICE_AGENT_LLM_URL: http://localhost:11434/v1
+      INVOICE_AGENT_LLM_MODEL: ${{ matrix.model }}
+      SPLIT: ${{ inputs.split }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: docker run -d --name ollama -e OLLAMA_CONTEXT_LENGTH=8192 -p 11434:11434 ollama/ollama
+      - run: sleep 5 && docker exec ollama ollama pull "$INVOICE_AGENT_LLM_MODEL"
+      - run: uv venv -p 3.13 && uv pip install -e ".[dev]"
+      - run: uv run --no-sync python evals/run.py --split "$SPLIT"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: results-${{ strategy.job-index }}
+          path: evals/results/

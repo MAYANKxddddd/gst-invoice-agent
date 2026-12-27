@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice review</title>
+<style>
+  :root { color-scheme:light dark; --bg:#f6f7f9; --ink:#1a2230; --soft:#5b6678; --line:#d8dde5;
+    --panel:#fff; --go:#1d4f91; --bad:#b3261e; --warn:#8a5a00 }
+  @media (prefers-color-scheme:dark) { :root { --bg:#12161d; --ink:#e6eaf0; --soft:#9aa5b5;
+    --line:#2d3541; --panel:#1a2029; --go:#8db8f0; --bad:#ff8a80; --warn:#e5b454 } }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,sans-serif }
+  main { max-width:1120px; margin:0 auto; padding:32px 16px 64px }
+  h1 { font-size:1.6rem; margin:0 0 20px } h2 { font-size:1.15rem; margin:0 0 8px }
+  .bar { display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin-bottom:24px }
+  label { display:grid; gap:4px; font-weight:600; font-size:.9rem }
+  input, button, textarea { font:inherit; color:inherit; padding:8px 12px; border-radius:6px;
+    border:1px solid var(--line); background:var(--panel); max-width:100% }
+  button { cursor:pointer; font-weight:600 } button:disabled { opacity:.5; cursor:not-allowed }
+  .primary { background:var(--go); color:var(--bg); border-color:var(--go) }
+  :focus-visible { outline:2px solid var(--go); outline-offset:2px }
+  .cols { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:24px }
+  @media (max-width:760px) { .cols { grid-template-columns:minmax(0,1fr) } }
+  ul { list-style:none; margin:0; padding:0 }
+  #queue button { width:100%; text-align:left; margin-bottom:8px } #queue small { display:block; color:var(--soft); font-weight:400 }
+  #queue [aria-current=true] { border-color:var(--go) }
+  .find li { padding:8px 0; border-top:1px solid var(--line); overflow-wrap:anywhere }
+  .block b { color:var(--bad) } .review b { color:var(--warn) }
+  .scroll { overflow-x:auto } table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums }
+  th, td { text-align:left; padding:6px 10px 6px 0; border-top:1px solid var(--line) } td.n, th.n { text-align:right }
+  pre { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:12px; overflow:auto; max-height:340px; font-size:12.5px }
+  section { margin-bottom:24px } .note { white-space:pre-wrap } #message { min-height:1.5em; color:var(--soft) }
+</style>
+</head>
+<body>
+<main>
+  <h1>Invoice review</h1>
+  <form class="bar" id="login">
+    <label>Access token<input type="password" id="token" autocomplete="off" required></label>
+    <button class="primary">Load queue</button>
+    <label>Add an invoice (PDF or text)<input type="file" id="file" accept=".pdf,.txt"></label>
+  </form>
+  <p id="message" role="status">Enter your token to see invoices that wait for approval.</p>
+  <div class="cols"><ul id="queue"></ul><div id="detail"></div></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const say = (text) => { $("message").textContent = text; };
+const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const rupees = (v) => "₹" + Number(v).toLocaleString("en-IN", { minimumFractionDigits: 2 });
+
+async function call(path, options = {}) {
+  const headers = { Authorization: `Bearer ${$("token").value}`, ...options.headers };
+  const response = await fetch(path, { ...options, headers });
+  const data = response.status === 204 ? null : await response.json();
+  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Invalid request");
+  return data;
+}
+
+async function load() {
+  const rows = await call("/v1/invoices");
+  $("queue").replaceChildren(...rows.map((row) => {
+    const blocks = row.findings.filter((f) => f.severity === "block").length;
+    const state = blocks ? `${blocks} blocking` : row.findings.length ? `${row.findings.length} to review` : "No findings";
+    const button = make("button", { type: "button" }, row.invoice.supplier_name || row.invoice.supplier_gstin,
+      make("small", {}, `${row.invoice.invoice_number}, ${rupees(row.total)}. ${state}`));
+    button.addEventListener("click", () => {
+      document.querySelectorAll("#queue button").forEach((b) => b.setAttribute("aria-current", b === button));
+      show(row.id).catch((e) => say(e.message));
+    });
+    return make("li", {}, button);
+  }));
+  say(rows.length ? `${rows.length} waiting for approval.` : "Nothing is waiting for approval.");
+}
+
+async function show(id) {
+  const row = await call(`/v1/invoices/${id}`), inv = row.invoice;
+  const findings = row.findings.map((f) => make("li", { className: f.severity },
+    make("b", {}, f.severity === "block" ? "Blocking: " : "Review: "), f.message));
+  const lines = inv.lines.map((l) => make("tr", {}, make("td", {}, l.description), make("td", {}, l.hsn),
+    ...[l.quantity, l.unit_price, l.gst_rate + "%", l.taxable_value].map((v) => make("td", { className: "n" }, v))));
+  const head = make("tr", {}, ...["Item", "HSN"].map((t) => make("th", {}, t)),
+    ...["Qty", "Price", "GST", "Amount"].map((t) => make("th", { className: "n" }, t)));
+  const note = make("textarea", { rows: 2, placeholder: "Reason or comment" });
+  const decide = (decision) => async () => {
+    try {
+      const done = await call(`/v1/invoices/${id}/decision`, { method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision, fingerprint: row.fingerprint, note: note.value }) });
+      $("detail").replaceChildren(); await load(); say(`Invoice ${inv.invoice_number} is ${done.status}.`);
+    } catch (e) { say(e.message); }
+  };
+  const approve = make("button", { type: "button", className: "primary" }, "Approve");
+  approve.disabled = row.findings.some((f) => f.severity === "block");
+  const reject = make("button", { type: "button" }, "Reject");
+  approve.addEventListener("click", decide("approve")); reject.addEventListener("click", decide("reject"));
+  $("detail").replaceChildren(
+    make("section", {}, make("h2", {}, `${inv.supplier_name}, ${inv.invoice_number}`),
+      make("p", {}, `Dated ${inv.invoice_date}. Total ${rupees(inv.total)}. PO ${inv.po_number || "not given"}. Sent in by ${row.submitted_by}.`)),
+    make("section", {}, make("h2", {}, "Findings"), findings.length ? make("ul", { className: "find" }, ...findings) : make("p", {}, "Every check passed.")),
+    ...(row.note ? [make("section", {}, make("h2", {}, "Agent's note"), make("p", { className: "note" }, row.note))] : []),
+    make("section", { className: "scroll" }, make("table", {}, make("thead", {}, head), make("tbody", {}, ...lines))),
+    make("section", {}, make("h2", {}, "Document text"), make("pre", {}, row.source)),
+    make("section", { className: "bar" }, make("label", {}, "Note", note), approve, reject));
+}
+
+$("login").addEventListener("submit", (e) => { e.preventDefault(); load().catch((x) => say(x.message)); });
+$("file").addEventListener("change", async () => {
+  const [file] = $("file").files; if (!file) return;
+  try {
+    const body = new FormData(); body.append("file", file);
+    const sent = await call("/v1/invoices", { method: "POST", body });
+    say("Reading the invoice. This can take a minute.");
+    for (let i = 0; i < 150; i++) {
+      const row = await call(`/v1/invoices/${sent.id}`);
+      if (row.status === "failed") throw new Error(row.error);
+      if (row.status !== "processing") break;
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    await load();
+  } catch (e) { say(e.message); } finally { $("file").value = ""; }
+});
+</script>
+</body>
+</html>

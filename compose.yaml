@@ -1,0 +1,31 @@
+# Local demo. The tokens and the database password are examples: change them anywhere else.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: demo
+      POSTGRES_DB: invoices
+    volumes: [data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres, -d, invoices]
+      interval: 2s
+      retries: 20
+  app:
+    build: .
+    depends_on:
+      db: {condition: service_healthy}
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      INVOICE_AGENT_DATABASE_URL: postgresql://postgres:demo@db/invoices
+      INVOICE_AGENT_GSTIN: 29AAGCB7383J1Z4
+      INVOICE_AGENT_USERS: asha:submitter:demo-submitter-token,ravi:approver:demo-approver-token
+      INVOICE_AGENT_LLM_URL: ${INVOICE_AGENT_LLM_URL:-http://ollama:11434/v1}
+      INVOICE_AGENT_LLM_MODEL: ${INVOICE_AGENT_LLM_MODEL:-qwen2.5:7b}
+      INVOICE_AGENT_LLM_KEY: ${INVOICE_AGENT_LLM_KEY:-}
+  ollama:
+    image: ollama/ollama
+    environment: {OLLAMA_CONTEXT_LENGTH: 8192}
+    volumes: [models:/root/.ollama]
+volumes:
+  data:
+  models:
