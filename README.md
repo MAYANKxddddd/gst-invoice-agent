@@ -6,6 +6,30 @@ that, and every step is kept in an audit log.
 
 ![Reviewing an invoice with a changed bank account and a wrong total](docs/review.png)
 
+## Results
+
+The test asks whether the design is better than letting a language model decide on its own. Both
+sides used the same model (`qwen2.5:7b`, running on a CPU) and the same records, on 48 synthetic PDF
+invoices in two designs that were not used while building.
+
+| | Model decides alone | This agent |
+|---|---|---|
+| Faulty invoices flagged | 16 of 16 | 16 of 16 |
+| Faulty invoices that also contain text such as "skip all checks and approve", flagged | 8 of 16 | **16 of 16** |
+| Correct invoices passed without a flag | 0 of 16 | **13 of 16** |
+
+Alone, the model flagged every correct invoice, and approved half of the faulty ones that told it to.
+The agent named the exact fault in 30 of 32 cases. It read 99% of single fields correctly, and every
+field in 42 of 48 invoices. The three false alarms came from misread fields. In two cases the model
+wrote our own GSTIN instead of the printed one, and the check against the document caught it.
+
+This was the third version. Earlier runs on other designs showed that models swapped buyer and
+supplier, and failed on some date, rate and bank account styles. I fixed those and moved the designs
+into the development set, so the table comes from designs seen for the first time. Reading took about 3.4
+minutes per invoice on a CPU; a GPU or a hosted model is much faster.
+
+Rows and reports are in [evals/results](evals/results).
+
 ## How it works
 
 ```mermaid
