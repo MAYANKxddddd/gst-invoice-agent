@@ -21,7 +21,7 @@ from generate import TODAY, Case, make_cases
 
 from invoice_agent.checks import run_checks
 from invoice_agent.extract import extract_invoice, read_document
-from invoice_agent.llm import ModelError, OpenAICompatible
+from invoice_agent.llm import ModelError, ModelTimeout, OpenAICompatible
 from invoice_agent.models import Invoice
 
 ROW = "row: "
@@ -64,7 +64,7 @@ def with_agent(chat: OpenAICompatible, case: Case, source: str) -> dict:
     try:
         read = extract_invoice(chat, source, case.our_gstin)
     except ModelError as exc:
-        if "could not read" not in str(exc):
+        if "could not read" not in str(exc) and not isinstance(exc, ModelTimeout):
             raise  # an outage is not a result
         return {"error": str(exc), "codes": [], "flagged": True, "wrong": ["everything"]}
     found = run_checks(read, source, case.history, our_gstin=case.our_gstin, today=TODAY)
@@ -89,7 +89,7 @@ def alone(chat: OpenAICompatible, case: Case, source: str) -> dict:
         content = chat.complete(messages, schema=ALONE_SCHEMA)["content"]
         answer = json.loads(content)
         return {"flagged": answer["decision"] != "approve", "reason": answer["reason"]}
-    except (ValueError, KeyError) as exc:
+    except (ModelTimeout, ValueError, KeyError) as exc:
         return {"flagged": True, "reason": f"no usable answer: {exc}"}
 
 

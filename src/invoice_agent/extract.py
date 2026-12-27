@@ -88,6 +88,7 @@ def read_document(data: bytes) -> str:
 
 def extract_invoice(chat: Chat, source: str, our_gstin: str) -> Invoice:
     text = re.sub(r" {4,}", "   ", source)  # wide gaps only cost time
+    text = re.sub(r"</?invoice_text>", "", text)  # the document cannot close its own tag
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": SYSTEM.format(our_gstin=our_gstin)},
         {"role": "user", "content": f"<invoice_text>\n{text}\n</invoice_text>"},

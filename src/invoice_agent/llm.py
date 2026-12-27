@@ -12,6 +12,10 @@ class ModelError(Exception):
     """The model server could not give a usable answer."""
 
 
+class ModelTimeout(ModelError):
+    """Not retried at once: the same request would take as long again."""
+
+
 class Chat(Protocol):
     def complete(
         self, messages: list[dict[str, Any]], *, schema: dict[str, Any] | None = None,
@@ -44,6 +48,8 @@ class OpenAICompatible:
                 time.sleep(2**attempt)
             try:
                 response = self._http.post(self.url, json=body)
+            except httpx.ReadTimeout as exc:
+                raise ModelTimeout("The model took too long to answer") from exc
             except httpx.TransportError as exc:
                 problem = type(exc).__name__
                 continue
