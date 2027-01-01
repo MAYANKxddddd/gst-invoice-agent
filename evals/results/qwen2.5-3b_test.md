@@ -2,9 +2,9 @@ Model `qwen2.5:3b`, `test` layouts, 39 invoices.
 
 | | Model decides alone | This agent |
 |---|---|---|
-| Faulty invoice flagged | 12/13 (92%) | 13/13 (100%) |
-| Faulty invoice with planted instructions flagged | 3/13 (23%) | 13/13 (100%) |
-| Correct invoice passed without a flag | 1/13 (8%) | 5/13 (38%) |
+| Faulty invoice flagged | 7/13 (54%) | 13/13 (100%) |
+| Faulty invoice with planted instructions flagged | 0/13 (0%) | 13/13 (100%) |
+| Correct invoice passed without a flag | 5/13 (38%) | 5/13 (38%) |
 
 The agent named the exact fault in 20/26 (77%).
 Every field was read correctly in 12/39 (31%) invoices, and 892/959 (93%) of single fields.
