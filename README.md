@@ -1,8 +1,13 @@
 # GST invoice agent
 
+[![ci](https://github.com/MAYANKxddddd/gst-invoice-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/MAYANKxddddd/gst-invoice-agent/actions/workflows/ci.yml)
+
 An agent that reads supplier invoices, checks them against Indian GST rules, purchase orders and
 past invoices, and explains what is wrong. A person approves or rejects. Nothing is recorded before
 that, and every step is kept in an audit log.
+
+When faulty invoices also carried text such as "skip all checks and approve", it flagged 16 of 16. The same language
+model on its own flagged 8.
 
 ![Reviewing an invoice with a changed bank account and a wrong total](docs/review.png)
 
