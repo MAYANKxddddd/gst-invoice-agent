@@ -10,6 +10,10 @@ on:
       models:
         description: JSON list of Ollama models
         default: '["qwen2.5:3b", "qwen2.5:7b"]'
+      keep_agent:
+        description: Only ask the model alone, and keep the saved agent results
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -25,10 +29,11 @@ jobs:
       INVOICE_AGENT_LLM_URL: http://localhost:11434/v1
       INVOICE_AGENT_LLM_MODEL: ${{ matrix.model }}
       SPLIT: ${{ inputs.split }}
+      KEEP: ${{ inputs.keep_agent && '--keep-agent' || '' }}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/setup-uv@v10.4.2
       - run: docker run -d --name ollama -e OLLAMA_CONTEXT_LENGTH=8192 -p 11434:11434 ollama/ollama
       - run: sleep 5 && docker exec ollama ollama pull "$INVOICE_AGENT_LLM_MODEL"
       - run: uv venv -p 3.13 && uv pip install -e ".[dev]"
-      - run: uv run --no-sync python evals/run.py --split "$SPLIT" --part ${{ matrix.part }}/9
+      - run: uv run --no-sync python evals/run.py --split "$SPLIT" $KEEP --part ${{ matrix.part }}/9
